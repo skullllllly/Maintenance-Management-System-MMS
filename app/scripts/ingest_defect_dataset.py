@@ -1,3 +1,4 @@
+ #CNN exctract feature from images training
 import argparse
 import asyncio 
 import json
@@ -12,8 +13,8 @@ import numpy as np
 from sklearn.model_selection import train_test_split
 from sqlalchemy import delete
 
-from app.db.session import Base
-from app,ml_contract import DEFECT_LABELS,FEATURE_DIMENSION,FEATURE_PIPELINE_VERSION
+from app.db.session import async_session
+from app.ml_contract import DEFECT_LABELS,FEATURE_DIMENSION,FEATURE_PIPELINE_VERSION
 from app.models.defect_training_sample import DefectTrainingSample
 from app.services.image_processing import cnn_feature_extractor
 from app.core.config import settings
@@ -30,7 +31,7 @@ def parse_arguments() ->argparse.Namespace:
     parser.add_argument("--root",type=Path,default=Path("processed_dataset"))
     parser.add_argument(
         "--dataset-version",
-        default="processed -dataset-v1"
+        default="processed-dataset-v1"
     )
     parser.add_argument("--test-size",type=float,default=0.2)   
     parser.add_argument("--random-state", type=int,default=42)
@@ -52,8 +53,8 @@ def find_samples(root:Path) ->list[tuple[Path,str]]:
 
     if class_directories != expected_labels:
         raise ValueError(
-            "Dataset must contain exactly class directories"
-            f"Expected={sorted(expected_labels)}",
+            f"Dataset must contain exactly class directories"
+            f"Expected={sorted(expected_labels)}, "
             f"found ={sorted(class_directories)}"
         )
 
@@ -100,7 +101,7 @@ def assign_splits(
     )
 
     splits ={int(index): "train" for index in train_indices}
-    splits.update({int(index): " test" for index in test_indices})
+    splits.update({int(index): "test" for index in test_indices})
 
     return[
         (path,label,splits[index])
@@ -152,7 +153,7 @@ async def extract_to_jsonl(
                 pixels
             )
 
-            vector=np.asarray(feature,dtype=np.float64)
+            vector=np.asarray(features,dtype=np.float64)
             if vector.shape != (FEATURE_DIMENSION,):
                 raise ValueError(
                     f"Expected {FEATURE_DIMENSION} feature for {path};"
@@ -187,8 +188,84 @@ async def extract_to_jsonl(
     return count 
 
 async def persist_jsonl(
-    #here
+    jsonl_path:Path,
+    *,
+    dataset_version:str,
+)->None:
+    async with async_session() as db:
+        async with db.begin():
+
+            await db.execute(
+                delete(DefectTrainingSample).where(
+                    DefectTrainingSample.dataset_version==dataset_version
+                )
+            )
+
+            batch: list[DefectTrainingSample]=[]
+            with jsonl_path.open("r",encoding="utf-8") as source:
+                for line in source:
+                    record=json.loads(line)
+                    record["image_id"] = uuid.UUID(record["image_id"])
+                    batch.append(DefectTrainingSample(**record))
+
+                    if len(batch) >=BATCH_SIZE:
+                        db.add_all(batch)
+                        await db.flush()
+                        batch.clear()
+
+            if batch:
+                db.add_all(batch)
+                await db.flush()
+
+
+async def run (args:argparse.Namespace) ->None:
+    if not args.dataset_version or len(args.dataset_version) > 100 :
+        raise ValueError("--dataset-version must be 1-100 characters")
+
+    root=args.root.resolve(strict=True)
+    samples = find_samples(root)
+    samples_with_splits=assign_splits(
+        samples,
+        test_size=args.test_size,
+        random_state=args.random_state,
     )
 
-        
+    train_count =sum(split =="train" for _,_, split in samples_with_splits)
+    test_count=sum(split == "test" for _, _, split in samples_with_splits)
+    logger.info(
+        "Dataset split assigned before persistence: train=%d test=%d",
+        train_count,
+        test_count,
+    )
+
+    with tempfile.TemporaryDirectory(prefix="defect-dataset-") as temp_dir:
+        jsonl_path=Path (temp_dir) / "feature.jsonl"
+        extracted_count =await extract_to_jsonl(
+            samples_with_splits,
+            root=root,
+            dataset_version=args.dataset_version,
+            output_path=jsonl_path,
+        )
+
+        await persist_jsonl(
+            jsonl_path,
+            dataset_version= args.dataset_version,
+        )
+
+    logger.info(
+        "Persisted %d samples for dataset_version=%s",
+        extracted_count,
+        args.dataset_version,
+    )
+
+def main() ->None :
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    args=parse_arguments()
+    asyncio.run(run(args))
+
+if __name__=="__main__":
+    main()
 

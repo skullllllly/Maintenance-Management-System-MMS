@@ -27,7 +27,7 @@ class DefectTrainingSample(Base):
             name="ck_defect_training_split"
         ),
         CheckConstraint(
-            f"json_array_length(cnn_features)= {FEATURE_DIMENSION}",
+            f"jsonb_array_length(cnn_features)= {FEATURE_DIMENSION}",
             name="ck_defect_training_feature_dimension"
         ),
     )

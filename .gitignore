@@ -80,3 +80,4 @@ alembic/
 
 #dataset
 processed_dataset/
+test_data/

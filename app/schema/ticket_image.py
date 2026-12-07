@@ -27,5 +27,10 @@ class TicketImageRead(BaseModel):
     defect_label_source:str |None
     defect_labeled_at:datetime |None 
     processing_status: str
+    predicted_class: str | None
+    prediction_confidence: float | None
+    prediction_probabilities: dict[str, float] | None
+    inference_model_version: str | None
+    inference_training_hash: str | None
     uploaded_at:datetime
     

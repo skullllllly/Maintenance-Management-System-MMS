@@ -7,6 +7,6 @@ DEFECT_LABELS=(
     "glass_or_light_break",
     "normal",
     "scratch",
-    "severe_crach",
+    "sever_crash",
     "tire_defect"
 )

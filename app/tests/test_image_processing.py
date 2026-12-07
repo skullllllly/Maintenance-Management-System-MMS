@@ -200,6 +200,7 @@ def client(monkeypatch, mock_cnn):
 
     mock_database = SimpleNamespace(
         commit=AsyncMock(),
+        rollback=AsyncMock(),
         refresh=AsyncMock(),
     )
 
@@ -215,7 +216,15 @@ def client(monkeypatch, mock_cnn):
             blur_variance=payload.blur_variance,
             is_blurry=payload.is_blurry,
             cnn_features=payload.cnn_features,
+            defect_label=None,
+            defect_label_source=None,
+            defect_labeled_at=None,
             processing_status=payload.processing_status,
+            predicted_class=None,
+            prediction_confidence=None,
+            prediction_probabilities=None,
+            inference_model_version=None,
+            inference_training_hash=None,
             uploaded_at=datetime.now(timezone.utc),
         )
 

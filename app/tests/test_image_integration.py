@@ -80,7 +80,15 @@ def integration_client(monkeypatch_module, real_cnn_model):
             blur_variance=payload.blur_variance,
             is_blurry=payload.is_blurry,
             cnn_features=payload.cnn_features,
+            defect_label=None,
+            defect_label_source=None,
+            defect_labeled_at=None,
             processing_status=payload.processing_status,
+            predicted_class=None,
+            prediction_confidence=None,
+            prediction_probabilities=None,
+            inference_model_version=None,
+            inference_training_hash=None,
             uploaded_at=datetime.now(timezone.utc),
         )
 
@@ -154,7 +162,15 @@ def test_real_image_upload_runs_opencv_and_resnet50(
         "blur_variance",
         "is_blurry",
         "cnn_features",
+        "defect_label",
+        "defect_label_source",
+        "defect_labeled_at",
         "processing_status",
+        "predicted_class",
+        "prediction_confidence",
+        "prediction_probabilities",
+        "inference_model_version",
+        "inference_training_hash",
         "uploaded_at",
     }
     assert body["ticket_id"] == 1

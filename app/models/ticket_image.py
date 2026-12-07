@@ -43,4 +43,14 @@ class TicketImage(Base):
 
     uploaded_at:Mapped[datetime]=mapped_column(DateTime(timezone=True),nullable=False,server_default=func.now())
 
+    predicted_class: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    prediction_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    prediction_probabilities: Mapped[dict[str, float] | None] = mapped_column(
+        JSONB,
+        nullable=True,
+    )
+    inference_model_version: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    inference_training_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
     ticket:Mapped["MaintenanceTicket"]=relationship("MaintenanceTicket",back_populates="images")

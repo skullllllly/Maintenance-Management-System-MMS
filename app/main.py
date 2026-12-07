@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI ,Depends
 from sqlalchemy import text
@@ -23,11 +24,8 @@ async def lifespan(app: FastAPI):
     # startup events
     await minio_client.verify_bucket_existence()
     await initialize_image_processor()
-    try:
-        defect_classifier.initialize()
-    except DefectClassifierError as exc:
-        raise RuntimeError(f"classifier startup failed : {exc}" ) from exc
-        
+    await asyncio.to_thread(defect_classifier.initialize)
+       
     yield
     # shutdown events
 
