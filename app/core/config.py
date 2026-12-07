@@ -1,3 +1,5 @@
+from urllib.parse import quote_plus
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -27,6 +29,12 @@ class Settings(BaseSettings):
   CNN_MODEL_PATH:str = "/models/resnet50_ticket_image.pt"
   CNN_MODEL_DEVICE:str= "cpu"
 
+  XGBOOST_MODEL_PATH: str = "models/xgboost_defect_classifier.joblib"
+  XGBOOST_MODEL_VERSION: str = "xgboost-defect-v1"
+  CLASSIFIER_LABELS: str =""
+
+  ML_MIN_PROBABILITY: float =0.0
+  ML_FEATURE_DIMENSION: int= 2048
 
   model_config=SettingsConfigDict  (
 
@@ -39,10 +47,16 @@ class Settings(BaseSettings):
   @property
   def async_database_url(self) ->str:
     return (
-        f"postgresql+asyncpg://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+        f"postgresql+asyncpg://{quote_plus(self.POSTGRES_USER)}:{quote_plus(self.POSTGRES_PASSWORD)}"
+        f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
+    )
+
+  @property
+  def sync_database_url(self) -> str:
+    return (
+        f"postgresql+psycopg2://{quote_plus(self.POSTGRES_USER)}:{quote_plus(self.POSTGRES_PASSWORD)}"
         f"@{self.POSTGRES_SERVER}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
     )
 
 
 settings=Settings()
-
