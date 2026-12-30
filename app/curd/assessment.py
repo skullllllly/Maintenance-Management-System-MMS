@@ -1,111 +1,105 @@
-from sqlalchemy import insert,delete,update,select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.models.assessment import Assessment
-from app.schema.assessment import AssessmentCreate,AssessmentUpdate
-from app.models.user import User
+from app.models.assessment import Assignment
 from app.models.ticket import MaintenanceTicket
+from app.models.user import User
+from app.schema.assessment import AssignmentCreate, AssignmentUpdate
 
-async def get_by_id(db:AsyncSession,assignment_id:int)->Assessment|None:
 
-    stmt=(
-        select(Assessment)
+def _assignment_query():
+    return (
+        select(Assignment)
         .options(
-            selectinload(Assessment.ticket),
-            selectinload(Assessment.technician)
+            selectinload(Assignment.ticket),
+            selectinload(Assignment.technician),
         )
-        .where(Assessment.assignment_id==assignment_id)
     )
-    result=await db.execute(stmt)
+
+
+async def get_by_id(
+    db: AsyncSession,
+    assignment_id: int,
+) -> Assignment | None:
+    result = await db.execute(
+        _assignment_query().where(Assignment.assignment_id == assignment_id)
+    )
     return result.unique().scalar_one_or_none()
 
 
 async def get_all(
-    db:AsyncSession,
+    db: AsyncSession,
     *,
-    skip:int=0,
-    limit:int =100,
-    ticket_id:int|None=None,
-    technician_id:int|None=None
-)->list[Assessment]:
-
-    stmt=(
-        select(Assessment)
-        .options(
-            selectinload(Assessment.ticket),
-            selectinload(Assessment.technician) 
-        )
-        .order_by(Assessment.assigned_at.desc())
+    skip: int = 0,
+    limit: int = 100,
+    ticket_id: int | None = None,
+    technician_id: int | None = None,
+) -> list[Assignment]:
+    stmt = (
+        _assignment_query()
+        .order_by(Assignment.assigned_at.desc())
         .offset(skip)
         .limit(limit)
     )
 
-    if ticket_id is not None :
-        stmt=stmt.where(Assessment.ticket_id==ticket_id)
+    if ticket_id is not None:
+        stmt = stmt.where(Assignment.ticket_id == ticket_id)
     if technician_id is not None:
-        stmt=stmt.where(Assessment.technician_id==technician_id)
+        stmt = stmt.where(Assignment.technician_id == technician_id)
 
-    result=await db.execute(stmt)
+    result = await db.execute(stmt)
     return list(result.unique().scalars().all())
 
-async def create(db:AsyncSession,payload:AssessmentCreate)->Assessment:
 
-    if not await db.get(MaintenanceTicket,payload.ticket_id):
-        raise ValueError("ticket does not exist")
-    if not await db.get(User,payload.technician_id):
-        raise ValueError("Technician does not exist ")
-    
-    existing=await db.execute(
-        select(Assessment).where(Assessment.ticket_id==payload.ticket_id)
+async def create(
+    db: AsyncSession,
+    payload: AssignmentCreate,
+) -> Assignment:
+    if await db.get(MaintenanceTicket, payload.ticket_id) is None:
+        raise ValueError("Ticket does not exist")
+    if await db.get(User, payload.technician_id) is None:
+        raise ValueError("Technician does not exist")
+
+    existing = await db.execute(
+        select(Assignment.assignment_id).where(
+            Assignment.ticket_id == payload.ticket_id
+        )
     )
     if existing.scalar_one_or_none() is not None:
-        raise ValueError("this ticket already has an assignment")
+        raise ValueError("Ticket already has an assignment")
 
-    stmt=(
-        insert(Assessment)
-        .values(**payload.model_dump())
-        .returning(Assessment.assignment_id)
-    )
-    result=await db.execute(stmt)
-    await db.commit()
+    assignment = Assignment(**payload.model_dump())
+    db.add(assignment)
 
-    assignment_id=result.scalar_one()
-    return await get_by_id(db,assignment_id)
+    # Persists the assignment row within the transaction and populates its ID.
+    await db.flush()
 
-async def update(db:AsyncSession,assignment_id:int,payload:AssessmentUpdate)->Assessment|None:
+    created = await get_by_id(db, assignment.assignment_id)
+    if created is None:
+        raise RuntimeError("Assignment was flushed but could not be loaded")
+    return created
 
-    existing=await get_by_id(db,assignment_id)
-    if existing is None:
+
+async def update(
+    db: AsyncSession,
+    assignment_id: int,
+    payload: AssignmentUpdate,
+) -> Assignment | None:
+    assignment = await db.get(Assignment, assignment_id)
+    if assignment is None:
         return None
 
-    data=payload.model_dump(exclude_unset=True)
+    data = payload.model_dump(exclude_unset=True)
     if not data:
-        return existing
+        return await get_by_id(db, assignment_id)
 
-    if "technician_id" in data and data["technician_id"] is not None:
-        if not await db.get(User,data["technician_id"]):
-            raise ValueError("Technician does not exist")
+    technician_id = data.get("technician_id")
+    if technician_id is not None and await db.get(User, technician_id) is None:
+        raise ValueError("Technician does not exist")
 
-    stmt=(
-        update(Assessment)
-        .where(Assessment.assignment_id==assignment_id)
-        .values(**data)
-    )
-    await db.execute(stmt)
-    await db.commit
+    for field, value in data.items():
+        setattr(assignment, field, value)
 
-    return await get_by_id(db,assignment_id)
-
-
-async def delete(db:AsyncSession,assignment_id:int)->bool:
-    stmt=(
-        delete(Assessment)
-        .where(Assessment.assignment_id==assignment_id)
-
-    )
-    result=await db.execute(stmt)
-    await db.commit()
-    return result.rowcount > 0
-
-    
+    await db.flush()
+    return await get_by_id(db, assignment_id)

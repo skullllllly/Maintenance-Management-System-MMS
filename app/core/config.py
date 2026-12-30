@@ -33,6 +33,8 @@ class Settings(BaseSettings):
   XGBOOST_MODEL_VERSION: str = "xgboost-defect-v1"
   CLASSIFIER_LABELS: str =""
 
+  INTERNAL_TEXT_MODEL_PATH: str = "models/internal_text_classifier.joblib"
+
   ML_MIN_PROBABILITY: float =0.0
   ML_FEATURE_DIMENSION: int= 2048
 

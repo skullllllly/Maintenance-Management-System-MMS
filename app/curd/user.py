@@ -7,6 +7,7 @@ from app.models.user import User
 from app.schema.user import UserCreate,UserUpdate
 
 from app.core.security import hash_password
+from app.curd.coordinates import validate_coordinate_pair
 
 async def get_by_id(db:AsyncSession,user_id:int) ->User |None:
     stmt=(
@@ -68,7 +69,7 @@ async def create(db:AsyncSession, payload:UserCreate)->User:
         raise ValueError("phone number already registered")
     
  
-     
+    validate_coordinate_pair(payload.latitude, payload.longitude)
 
     values=payload.model_dump(exclude={"password"})
     values["password_hash"]=hash_password(payload.password)
@@ -93,6 +94,10 @@ async def update(
     data=payload.model_dump(exclude_unset=True)
     if not data:
         return current
+
+    latitude = data.get("latitude", current.latitude)
+    longitude = data.get("longitude", current.longitude)
+    validate_coordinate_pair(latitude, longitude)
 
     if "password" in data and data["password"] is not None:
         data["password_hash"]= hash_password(data.pop("password"))

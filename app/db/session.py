@@ -35,15 +35,9 @@ class Base(DeclarativeBase):
     pass 
 
 
-async def get_db() ->AsyncGenerator[AsyncSession,None]:
+async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """dependency provider for FastApi route endpoint to yield a database session. """
-    async with AsyncSessonLocal() as session:
-        try:
+    async with async_session() as session:
+        async with session.begin():
             yield session
-            await session.commit()
-        except Exception:
-            await session.rollback()
-            raise
-        finally:
-            await session.close()
             

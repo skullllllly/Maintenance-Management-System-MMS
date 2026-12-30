@@ -17,6 +17,8 @@ from app.services.defect_classifier import(
 )
 
 from app.services.image_processing import initialize_image_processor
+from app.services.internal_text_classifier import internal_text_classifier
+from app.api.dispatch import router as dispatch_router
 
 
 @asynccontextmanager
@@ -25,6 +27,7 @@ async def lifespan(app: FastAPI):
     await minio_client.verify_bucket_existence()
     await initialize_image_processor()
     await asyncio.to_thread(defect_classifier.initialize)
+    await asyncio.to_thread(internal_text_classifier.initialize)
        
     yield
     # shutdown events
@@ -41,6 +44,7 @@ app = FastAPI(
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(ticket_images_router)
+app.include_router(dispatch_router)
 
 
 #أعطاء الصلاحيات @
